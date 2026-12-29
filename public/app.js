@@ -349,10 +349,12 @@ stats.track('signup', { plan: 'pro' })`
   }
   const agent = `Set up blood-stats analytics in this project.
 My server: ${location.origin}
+Use this existing project: ${state.projects.find((p) => p.key === state.key).name}
+Its key, which can only send events: ${state.key}
 Read this guide and follow it step by step: https://raw.githubusercontent.com/uripg/blood-stats/master/docs/agent-setup.md`
   dialog('Connect', 'Done', null,
     h('h3', {}, 'With a coding agent'),
-    h('p', { class: 'muted' }, 'Paste this into Claude Code, Codex, Cursor or any other, inside your app\'s project. It connects itself, asks you what to track and builds the dashboard.'),
+    h('p', { class: 'muted' }, 'Paste this into Claude Code, Codex, Cursor or any other, inside your app\'s project. It connects itself, asks you what to track and builds the dashboard. The key is for this project only: for another app, create a new project first.'),
     block(agent),
     h('h3', {}, 'By hand'),
     h('p', { class: 'muted' }, 'The key can only write, so it is safe to ship.'),

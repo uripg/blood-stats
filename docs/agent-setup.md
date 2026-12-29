@@ -12,7 +12,7 @@ If not, add the server yourself. It is a remote MCP server (streamable HTTP) wit
 
 | You are | Run | The user signs in with |
 |---|---|---|
-| Claude Code | `claude mcp add --scope user --transport http blood-stats https://stats.example.com/mcp` | `/mcp` |
+| Claude Code | `claude mcp add --scope user --transport http blood-stats https://stats.example.com/mcp` | `claude mcp login blood-stats`, in a separate terminal and not with `!`. Then restart Claude Code with `claude --continue` |
 | Codex | `codex mcp add blood-stats --url https://stats.example.com/mcp` | The link it prints, or `codex mcp login blood-stats` |
 | Anything else | Add a remote MCP server the way your own documentation says | Usually a page that opens by itself |
 
@@ -65,9 +65,12 @@ Show your proposal in one short message, and stop until they answer:
 
 End with: "What should I add, remove or change?" Do not write code or create anything before they agree.
 
-## 5. Create the project
+## 5. Find or create the project
 
-Use `create_project`, unless `list_projects` shows the app already has one. Keep the `key` and the `sendEventsTo` address it returns.
+Every app has its own project, and the key says which one an event belongs to.
+
+- **You were given a key:** use that project and do not create another. Check that `list_projects` has the key, and that its name fits the app you are in. If not, stop and ask. Events go to the server's address followed by `/i/` and the key.
+- **You were not given a key:** use the project `list_projects` shows for this app, or make one with `create_project`. Keep the `key`, and the `sendEventsTo` address if you made it.
 
 ## 6. Add the SDK
 

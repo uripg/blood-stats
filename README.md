@@ -31,6 +31,8 @@ Read this guide and follow it step by step: https://raw.githubusercontent.com/ur
 
 It works with Claude Code, Codex, Cursor and anything else that supports remote MCP servers. The agent connects itself, studies your project, asks you what to track, builds the dashboard, shows it with fake events and then deletes them. You sign in once and answer its questions.
 
+This message makes a new project for the app. If you already made one, open it and press **Connect**: the message there includes its key, so the agent uses that project.
+
 **If you are the agent:** follow [docs/agent-setup.md](docs/agent-setup.md). Install the SDK with `npm install https://github.com/uripg/blood-stats/releases/download/v0.1.0/blood-stats-0.1.0.tgz`. It is **not** on npm, so do not run `npm install blood-stats`. There is no default server: ask the user for theirs.
 
 ## Contents
@@ -373,7 +375,7 @@ The server speaks [MCP](https://modelcontextprotocol.io) at `/mcp`, with OAuth s
 
 | Client | |
 |---|---|
-| Claude Code | `claude mcp add --scope user --transport http blood-stats https://stats.example.com/mcp`, then `/mcp` to sign in |
+| Claude Code | `claude mcp add --scope user --transport http blood-stats https://stats.example.com/mcp`, then `claude mcp login blood-stats` to sign in, both in a terminal. Restart Claude Code if it was open |
 | Codex | `codex mcp add blood-stats --url https://stats.example.com/mcp`, then open the link it prints |
 | Claude app | Add a custom connector with `https://stats.example.com/mcp` |
 | Others | Add a remote (streamable HTTP) server with the same address |
