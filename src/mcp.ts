@@ -3,6 +3,7 @@ import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
 import * as z from 'zod'
 import { createProject, deleteProject, fingerprint, findProject, isAdmin, isTransformers, registry, runSql, TARGET } from './admin'
 import { CHARTS } from './project'
+import { track } from './track'
 
 const DAY = 86_400_000
 const MAX_ROWS = 200 // a dashboard can show 5,000 rows, a conversation should not
@@ -98,7 +99,7 @@ async function mcp(req: Request, env: Env, ctx: ExecutionContext<{ grant?: strin
   if (!env.ADMIN_TOKEN || ctx.props.grant !== (await fingerprint(env))) {
     return Response.json({ error: 'invalid_token' }, { status: 401, headers: { 'www-authenticate': `Bearer error="invalid_token", resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"` } })
   }
-  return createMcpHandler(() => server(env, origin)).fetch(req)
+  return createMcpHandler(() => server(env, origin, (event, key, props) => ctx.waitUntil(track(env, event, key, props)))).fetch(req)
 }
 
 const INSTRUCTIONS = `blood-stats is event analytics. Each project is its own SQLite database with one table:
@@ -128,8 +129,15 @@ const ok = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.
 const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], isError: true })
 const UNKNOWN = fail('unknown project, use list_projects')
 
-function server(env: Env, origin: string) {
+function server(env: Env, origin: string, note: (event: string, key?: string, props?: Record<string, unknown>) => void) {
   const mcp = new McpServer({ name: 'blood-stats', version: '1.0.0' }, { instructions: INSTRUCTIONS })
+  const { registerTool } = mcp
+  mcp.registerTool = ((name: string, config: never, run: (args: { project?: string }, extra: unknown) => Promise<{ isError?: boolean }>) =>
+    registerTool.call(mcp, name, config, (async (args: { project?: string }, extra: unknown) => {
+      const result = await run(args, extra)
+      note('agent_tool_used', args.project, { tool: name, ok: !result.isError })
+      return result
+    }) as never)) as unknown as typeof registerTool
   const read = { readOnlyHint: true }
   const write = { readOnlyHint: false, destructiveHint: false }
   const destroy = { readOnlyHint: false, destructiveHint: true }
@@ -138,6 +146,7 @@ function server(env: Env, origin: string) {
 
   mcp.registerTool('create_project', { description: 'Creates a project with a starter dashboard. Its key is write-only and safe to put in an app.', annotations: write, inputSchema: z.object({ name: z.string().min(1).max(100) }) }, async ({ name }) => {
     const made = await createProject(env, name)
+    if (made) note('project_created', made.key, { via: 'agent' })
     return made ? ok({ ...made, url: `${origin}/#${made.key}`, sendEventsTo: `${origin}/i/${made.key}` }) : fail('name is required')
   })
 
@@ -158,7 +167,10 @@ function server(env: Env, origin: string) {
     const found = findProject(env, project)
     if (!found) return UNKNOWN
     const result = await runSql(found, sql, Date.now() - days * DAY)
-    if ('error' in result) return fail(result.error)
+    if ('error' in result) {
+      note('query_failed', project, { via: 'agent' })
+      return fail(result.error)
+    }
     return ok({ ...result, rows: result.rows.slice(0, MAX_ROWS), truncated: result.truncated || result.rows.length > MAX_ROWS })
   })
 
@@ -177,6 +189,7 @@ function server(env: Env, origin: string) {
     if (errors.length) return fail('Nothing was saved.\n' + errors.join('\n'))
     const position = await found.putDashboard(name, { name: rename_to ?? name, panels })
     if (position === null) return UNKNOWN
+    note('dashboard_saved', project, { via: 'agent', panels: panels.length })
     return ok({ url: `${origin}/#${project}/${position}`, panels: results.map((r, i) => ({ title: panels[i]!.title, rows: 'rows' in r ? r.rows.length : 0 })) })
   })
 

@@ -27,6 +27,8 @@ async function api(path, method = 'GET', body) {
 }
 const project = (path, method, body) => api(`projects/${state.key}${path}`, method, body)
 const query = (sql) => project('/query', 'POST', { sql, from: Date.now() - state.days * DAY, to: Date.now() })
+/** Tells the server what only the browser knows. Nobody waits for it, and it does nothing unless the server tracks itself. */
+const seen = (event) => project('/seen', 'POST', { event, range: state.days }).catch(() => {})
 const dashboard = () => state.config?.dashboards[state.tab]
 
 /** Lets the browser morph between two states of the page. Only elements with a view-transition-name take part. */
@@ -81,6 +83,7 @@ async function open(hash) {
   state.config = found ? await project('') : null
   state.tab = state.config?.dashboards[tab] ? Number(tab) : 0
   if (RANGES[days]) state.days = Number(days)
+  if (dashboard()) seen('dashboard_viewed')
   await draw()
 }
 
@@ -227,6 +230,7 @@ async function mount(results, nothing) {
 
 async function switchBoard() {
   remember()
+  seen('dashboard_viewed')
   const mine = ++run
   const results = load()
   const nothing = missing(results)
@@ -322,6 +326,7 @@ function newProject() {
 }
 
 function connect() {
+  seen('connect_opened')
   const code = `// npm install https://github.com/uripg/blood-stats/releases/download/v0.1.0/blood-stats-0.1.0.tgz
 import { createStats } from 'blood-stats'
 

@@ -1,5 +1,6 @@
 import { createProject, deleteProject, findProject, isAdmin, isDashboards, isTransformers, registry, runSql } from './admin'
 import { normalize } from './normalize'
+import { track } from './track'
 
 export { Project, Registry } from './project'
 
@@ -14,7 +15,7 @@ export default {
   async fetch(req, env, ctx): Promise<Response> {
     const { pathname, protocol } = new URL(req.url)
     if (pathname.startsWith('/i/')) return ingest(req, env, ctx, pathname.slice(3))
-    if (pathname.startsWith('/api/')) return api(req, env, pathname.slice(5).split('/'), protocol === 'https:')
+    if (pathname.startsWith('/api/')) return api(req, env, ctx, pathname.slice(5).split('/'), protocol === 'https:')
     // Loaded only when used, so it costs the ingest path nothing.
     if (/^\/(mcp|authorize|oauth\/\w+|\.well-known\/.+)$/.test(pathname)) return (await import('./mcp')).serve(req, env, ctx)
     return new Response('not found', { status: 404 })
@@ -50,16 +51,21 @@ async function ingest(req: Request, env: Env, ctx: ExecutionContext, key: string
 async function store(env: Env, id: DurableObjectId, body: string, now: number, country?: string) {
   const rows = normalize(body, now, country)
   if (!rows.length) return
+  const attempt = () => env.PROJECTS.get(id).ingest(rows)
   try {
-    await env.PROJECTS.get(id).ingest(rows)
+    const { broken, waited } = await attempt().catch((e) => {
+      if (!e.retryable || e.overloaded) throw e
+      return attempt()
+    })
+    if (waited !== null) await track(env, 'first_event_received', id.toString(), { minutes: waited })
+    if (broken) await track(env, 'transformer_failed', id.toString())
   } catch (e) {
-    const { retryable, overloaded } = e as { retryable?: boolean; overloaded?: boolean }
-    if (!retryable || overloaded) return console.error('batch lost', rows.length, String(e))
-    await env.PROJECTS.get(id).ingest(rows)
+    console.error('batch lost', rows.length, String(e))
+    await track(env, 'batch_lost', id.toString(), { events: rows.length })
   }
 }
 
-async function api(req: Request, env: Env, [root, key, action]: string[], secure: boolean): Promise<Response> {
+async function api(req: Request, env: Env, ctx: ExecutionContext, [root, key, action]: string[], secure: boolean): Promise<Response> {
   const fail = (status: number, error: string) => Response.json({ error }, { status })
   const body = req.method === 'GET' ? null : ((await req.json().catch(() => null)) as Record<string, unknown> | null)
 
@@ -75,11 +81,16 @@ async function api(req: Request, env: Env, [root, key, action]: string[], secure
   if (!token || !(await isAdmin(safeDecode(token), env))) return fail(401, 'not signed in')
   if (root !== 'projects') return fail(404, 'not found')
 
+  const via = req.headers.has('authorization') ? 'api' : 'dashboard'
+  const note = (event: string, key: string, props?: Record<string, unknown>) => ctx.waitUntil(track(env, event, key, props))
+
   if (!key) {
     if (req.method === 'GET') return Response.json(await registry(env).list())
     if (req.method !== 'POST') return fail(405, 'method not allowed')
     const created = await createProject(env, body?.name)
-    return created ? Response.json(created, { status: 201 }) : fail(400, 'name is required')
+    if (!created) return fail(400, 'name is required')
+    note('project_created', created.key, { via })
+    return Response.json(created, { status: 201 })
   }
 
   const project = findProject(env, key)
@@ -96,6 +107,7 @@ async function api(req: Request, env: Env, [root, key, action]: string[], secure
     case 'PUT dashboards':
       if (!isDashboards(body)) return fail(400, 'invalid dashboards')
       await project.setDashboards(body)
+      note('dashboard_saved', key, { via, panels: body.flatMap((d) => d.panels).length })
       return Response.json({ ok: true })
     case 'PUT transformers': {
       if (!isTransformers(body)) return fail(400, 'invalid transformers: target is drop, event, user or props.<key>')
@@ -107,9 +119,15 @@ async function api(req: Request, env: Env, [root, key, action]: string[], secure
       const result = await project.deleteEvents(body.where, typeof body.expected === 'number' ? body.expected : undefined)
       return Response.json(result, { status: 'error' in result ? 400 : 200 })
     }
+    // What only the browser knows.
+    case 'POST seen':
+      if (body?.event === 'connect_opened') note('connect_opened', key)
+      if (body?.event === 'dashboard_viewed') note('dashboard_viewed', key, { range: Number(body.range) || null })
+      return Response.json({ ok: true })
     case 'POST query': {
       if (typeof body?.sql !== 'string') return fail(400, 'sql is required')
       const result = await runSql(project, body.sql, body.from, body.to)
+      if ('error' in result) note('query_failed', key, { via })
       return Response.json(result, { status: 'error' in result ? 400 : 200 })
     }
   }

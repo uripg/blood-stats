@@ -76,6 +76,8 @@ export class Project extends DurableObject {
   #sql = this.ctx.storage.sql
   #live = this.#sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'events'").toArray().length > 0
   #insert = insertSql(this.#transformers())
+  /** When the project was made, until its first real event arrives. */
+  #waiting = this.ctx.storage.kv.get<number>('waiting')
 
   #transformers() {
     return this.ctx.storage.kv.get<Transformer[]>('transformers') ?? []
@@ -95,11 +97,15 @@ export class Project extends DurableObject {
       CREATE INDEX IF NOT EXISTS events_by_name ON events (event, ts, user);
     `)
     this.ctx.storage.kv.put('dashboards', STARTER)
+    this.#waiting = Date.now()
+    this.ctx.storage.kv.put('waiting', this.#waiting)
     this.#live = true
   }
 
-  ingest(rows: Row[]) {
-    if (!this.#live) return
+  /** Says when a transformer broke, and once, how many minutes the project waited for its first event. */
+  ingest(rows: Row[]): { broken: boolean; waited: number | null } {
+    let broken = false
+    if (!this.#live) return { broken, waited: null }
     const batch = JSON.stringify(rows)
     try {
       this.#sql.exec(this.#insert, batch)
@@ -107,7 +113,14 @@ export class Project extends DurableObject {
       // A transformer that fails on real data must not cost events: store the batch untransformed.
       console.error('transformer failed', message(e))
       this.#sql.exec(insertSql([]), batch)
+      broken = true
     }
+    // Events marked fake come from setting up, not from a connected app.
+    if (!this.#waiting || rows.every((r) => r.p.includes('"fake":true'))) return { broken, waited: null }
+    const waited = Math.round((Date.now() - this.#waiting) / 60_000)
+    this.#waiting = undefined
+    this.ctx.storage.kv.delete('waiting')
+    return { broken, waited }
   }
 
   config() {

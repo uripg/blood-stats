@@ -178,7 +178,17 @@ test('an MCP client signs in with the admin token and runs everything', async ()
   expect((await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })).instructions).toContain('events(id, ts')
   expect((await rpc('tools/list', {})).tools).toHaveLength(9)
 
+  const watcher = await newProject()
+  env.STATS_KEY = watcher
   const { key: project } = await tool('create_project', { name: 'From Claude' })
+  await tool('query', { project, sql: 'SELECT nope' })
+  await vi.waitFor(async () => expect(await rows(watcher, "SELECT event, user, props->>'tool', props->>'ok', props->>'via' FROM events ORDER BY event, id")).toEqual([
+    ['agent_tool_used', null, 'create_project', 1, null],
+    ['agent_tool_used', project, 'query', 0, null],
+    ['project_created', project, null, null, 'agent'],
+    ['query_failed', project, null, null, 'agent'],
+  ]))
+  delete env.STATS_KEY
   await send(project, '["a","a","b"]')
   await stored(project, 3)
   expect((await tool('query', { project, sql: 'SELECT count(*) FROM events WHERE ts BETWEEN {from} AND {to}' })).rows).toEqual([[3]])
@@ -200,4 +210,35 @@ test('an MCP client signs in with the admin token and runs everything', async ()
   expect(await tool('delete_project', { project, name: 'From Claude' })).toEqual({ deleted: 'From Claude' })
   expect((await tool('list_projects', {})).some((p: { key: string }) => p.key === project)).toBe(false)
   expect((await tool('get_project', { project })).error).toContain('unknown project')
+})
+
+test('the server tracks itself in one of its own projects, and never that project', async () => {
+  const stats = await newProject()
+  const rowsOf = (event: string) => query(stats, `SELECT user, props FROM events WHERE event = '${event}'`).then((r) => r.rows.map(([user, props]: [string, string]) => ({ user, ...JSON.parse(props) })))
+  const seen = (event: string, key: string) => admin(`projects/${key}/seen`, 'POST', { event, range: 7 })
+
+  await seen('dashboard_viewed', stats)
+  expect((await query(stats, 'SELECT count(*) FROM events')).rows).toEqual([[0]]) // off without STATS_KEY
+  env.STATS_KEY = stats
+  try {
+    const key = await newProject()
+    await seen('dashboard_viewed', key)
+    await seen('anything_else', key)
+    await seen('dashboard_viewed', stats)
+    for (let i = 0; i < 3; i++) await query(key, 'SELECT nope')
+    await send(key, '{"event":"a","fake":true}')
+    await stored(key, 1)
+    await send(key, '"real"')
+    await send(key, '"more"')
+    await stored(key, 3)
+    await send(stats, '"to itself"')
+    await vi.waitFor(async () => expect(await rowsOf('first_event_received')).toEqual([{ user: key, project: 'app', minutes: 0 }]))
+
+    expect(await rowsOf('project_created')).toEqual([{ user: key, project: 'app', via: 'api' }])
+    expect(await rowsOf('dashboard_viewed')).toEqual([{ user: key, project: 'app', range: 7 }])
+    expect(await rowsOf('query_failed')).toEqual([{ user: key, project: 'app', via: 'api' }])
+    expect((await query(stats, 'SELECT DISTINCT event FROM events ORDER BY 1')).rows.flat()).toEqual(['dashboard_viewed', 'first_event_received', 'project_created', 'query_failed', 'to itself'])
+  } finally {
+    delete env.STATS_KEY
+  }
 })

@@ -429,6 +429,8 @@ In `wrangler.jsonc`:
 
 As a secret: `ADMIN_TOKEN`, the one password for everything except sending events.
 
+**See how you use the server itself.** This is off by default. Create a project for it, then run `npx wrangler secret put STATS_KEY` and paste that project's key. The server then records these events there, and nowhere else: `project_created`, `first_event_received`, `connect_opened`, `dashboard_viewed`, `dashboard_saved`, `agent_tool_used`, `query_failed`, `transformer_failed` and `batch_lost`. They hold project names, never SQL or the contents of your events. The project never reports on itself.
+
 Changing `JURISDICTION` later also changes where the list of projects lives, so the projects you already have disappear from the dashboard. Their data is still there and comes back when you change it back.
 
 ## Security
