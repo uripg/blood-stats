@@ -1,0 +1,36 @@
+{
+  "name": "blood-stats",
+  "version": "0.1.0",
+  "description": "Tiny analytics client for a self-hosted blood-stats server. Never throws, never blocks.",
+  "license": "MIT",
+  "homepage": "https://github.com/uripg/blood-stats#readme",
+  "bugs": "https://github.com/uripg/blood-stats/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/uripg/blood-stats.git",
+    "directory": "sdk"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "keywords": [
+    "analytics",
+    "events",
+    "cloudflare",
+    "self-hosted"
+  ],
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "node --test",
+    "prepublishOnly": "npm run build && npm test"
+  }
+}

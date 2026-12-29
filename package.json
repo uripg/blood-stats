@@ -1,0 +1,32 @@
+{
+  "name": "blood-stats-server",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "workspaces": [
+    "sdk"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "npm run build -w sdk && tsc -p .",
+    "test": "npm run build -w sdk && vitest run && npm test -w sdk",
+    "build": "npm run build -w sdk && wrangler deploy --dry-run",
+    "demo": "npm run build -w sdk && node --env-file-if-exists=.dev.vars examples/loyalty.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.20261225.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.5.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.6.7"
+  }
+}

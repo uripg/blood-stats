@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "blood-stats",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  // New projects are stored and queried only here. Existing ones stay where they were made.
+  "vars": { "JURISDICTION": "eu" },
+  "assets": { "directory": "./public", "run_worker_first": ["/api/*", "/i/*"] },
+  "durable_objects": {
+    "bindings": [
+      { "name": "PROJECTS", "class_name": "Project" },
+      { "name": "REGISTRY", "class_name": "Registry" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Project", "Registry"] }],
+  // Per key + IP, per Cloudflare location. The write key is public, so this is what bounds abuse.
+  "ratelimits": [
+    { "name": "INGEST_LIMIT", "namespace_id": "7301", "simple": { "limit": 1000, "period": 10 } },
+    { "name": "SIGNIN_LIMIT", "namespace_id": "7302", "simple": { "limit": 20, "period": 60 } }
+  ],
+  // Sign-ins of MCP clients, stored as hashes. Created on the first deploy.
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}
