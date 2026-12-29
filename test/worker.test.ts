@@ -108,6 +108,23 @@ test('every starter panel runs, and dashboards save', async () => {
   expect(await (await admin('projects/' + key)).json()).toMatchObject({ dashboards: [{ name: 'D', panels: [] }] })
 })
 
+test('events are deleted only when the count is confirmed', async () => {
+  const key = await newProject()
+  await send(key, '[{"event":"a","fake":true},{"event":"b"},{"event":"c"}]')
+  await stored(key, 3)
+  const remove = async (body: unknown) => (await admin(`projects/${key}/events`, 'DELETE', body)).json()
+  const left = async () => (await query(key, 'SELECT count(*) FROM events')).rows[0][0]
+
+  expect(await remove({ where: "props->>'fake'" })).toEqual({ matched: 1, deleted: 0 })
+  expect(await remove({ where: '1', expected: 1 })).toEqual({ matched: 3, deleted: 0 })
+  expect(await remove({ where: ' ' })).toHaveProperty('error')
+  expect(await remove({ where: 'nope', expected: 1 })).toHaveProperty('error')
+  expect(await remove({ where: "event = 'a'); DELETE FROM events WHERE (1", expected: 1 })).not.toMatchObject({ deleted: 3 })
+  expect(await left()).toBe(3)
+  expect(await remove({ where: "props->>'fake'", expected: 1 })).toEqual({ matched: 1, deleted: 1 })
+  expect(await left()).toBe(2)
+})
+
 test('a deleted project is gone and its key stores nothing', async () => {
   const key = await newProject()
   expect((await admin('projects/' + key, 'DELETE')).status).toBe(200)
@@ -159,12 +176,17 @@ test('an MCP client signs in with the admin token and runs everything', async ()
     return isError ? { error: content[0].text } : JSON.parse(content[0].text)
   }
   expect((await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })).instructions).toContain('events(id, ts')
-  expect((await rpc('tools/list', {})).tools).toHaveLength(8)
+  expect((await rpc('tools/list', {})).tools).toHaveLength(9)
 
   const { key: project } = await tool('create_project', { name: 'From Claude' })
   await send(project, '["a","a","b"]')
   await stored(project, 3)
   expect((await tool('query', { project, sql: 'SELECT count(*) FROM events WHERE ts BETWEEN {from} AND {to}' })).rows).toEqual([[3]])
+
+  expect(await tool('delete_events', { project, where: "event = 'b'" })).toEqual({ matched: 1, deleted: 0 })
+  expect(await tool('delete_events', { project, where: "event = 'b'", expected: 1 })).toEqual({ matched: 1, deleted: 1 })
+  await send(project, '"b"')
+  await stored(project, 3)
 
   const panels = [{ title: 'Steps', chart: 'funnel', sql: 'SELECT event, count(*) FROM events GROUP BY 1' }]
   expect(await tool('save_dashboard', { project, name: 'New', panels })).toEqual({ url: `https://stats.test/#${project}/1`, panels: [{ title: 'Steps', rows: 2 }] })

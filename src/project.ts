@@ -169,6 +169,32 @@ export class Project extends DurableObject {
     return error ? { error } : result
   }
 
+  /**
+   * Deletes the events a condition matches, but only when `expected` is exactly how many that is.
+   * Otherwise it changes nothing and says how many it would be.
+   */
+  deleteEvents(where: string, expected?: number): { matched: number; deleted: number } | { error: string } {
+    if (!this.#live) return { error: 'unknown project' }
+    const count = (condition: string) => Number(this.#sql.exec(`SELECT count(*) AS n FROM events WHERE (\n${condition}\n)`).one().n)
+    let matched = 0
+    let deleted = 0
+    const error = this.#dryRun(() => (matched = count(where)))
+    if (error) return { error }
+    if (expected !== matched) return { matched, deleted }
+    try {
+      this.ctx.storage.transactionSync(() => {
+        const before = count('1')
+        this.#sql.exec(`DELETE FROM events WHERE (\n${where}\n)`)
+        deleted = before - count('1')
+        // Only a condition that smuggles in other statements gets here.
+        if (deleted !== matched) throw new Error('nothing was deleted: the condition did more than select events')
+      })
+    } catch (e) {
+      return { error: message(e) }
+    }
+    return { matched, deleted }
+  }
+
   /** Runs `fn` and always rolls back, which makes any SQL passed through it read-only. */
   #dryRun(fn: () => void): string | null {
     try {

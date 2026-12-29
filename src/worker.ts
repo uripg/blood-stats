@@ -102,6 +102,11 @@ async function api(req: Request, env: Env, [root, key, action]: string[], secure
       const error = await project.setTransformers(body)
       return error ? fail(400, error) : Response.json({ ok: true })
     }
+    case 'DELETE events': {
+      if (typeof body?.where !== 'string' || !body.where.trim()) return fail(400, 'where is required')
+      const result = await project.deleteEvents(body.where, typeof body.expected === 'number' ? body.expected : undefined)
+      return Response.json(result, { status: 'error' in result ? 400 : 200 })
+    }
     case 'POST query': {
       if (typeof body?.sql !== 'string') return fail(400, 'sql is required')
       const result = await runSql(project, body.sql, body.from, body.to)

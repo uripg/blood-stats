@@ -3,7 +3,7 @@
 Tiny analytics client for a self-hosted [blood-stats](https://github.com/uripg/blood-stats) server on Cloudflare. No dependencies. It never throws and never makes your app wait.
 
 ```sh
-npm install blood-stats
+npm install https://github.com/uripg/blood-stats/releases/download/v0.1.0/blood-stats-0.1.0.tgz
 ```
 
 ```ts

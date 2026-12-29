@@ -281,7 +281,8 @@ function newProject() {
 }
 
 function connect() {
-  const code = `import { createStats } from 'blood-stats'
+  const code = `// npm install https://github.com/uripg/blood-stats/releases/download/v0.1.0/blood-stats-0.1.0.tgz
+import { createStats } from 'blood-stats'
 
 export const stats = createStats({
   url: '${location.origin}',
@@ -301,13 +302,18 @@ stats.track('signup', { plan: 'pro' })`
     } }, 'Copy')
     return [h('pre', { tabindex: 0 }, text), h('div', {}, copy)]
   }
+  const agent = `Set up blood-stats analytics in this project. My server is ${location.origin}
+Follow https://raw.githubusercontent.com/uripg/blood-stats/master/docs/agent-setup.md`
   dialog('Connect', 'Done', null,
-    h('h3', {}, 'An app'),
-    h('p', { class: 'muted' }, 'Install blood-stats from npm, then add this. The key can only write, so it is safe to ship.'),
-    block(code),
-    h('h3', {}, 'Claude'),
+    h('h3', {}, '1. Connect Claude'),
     h('p', { class: 'muted' }, 'It can then read and change every project. In Claude Code run this, then sign in with /mcp. In the Claude app, add a custom connector with the address at the end.'),
-    block(claude))
+    block(claude),
+    h('h3', {}, '2. Let it set up your app'),
+    h('p', { class: 'muted' }, 'Paste this in your app\'s project. It proposes what to track, asks you, and builds the dashboard.'),
+    block(agent),
+    h('h3', {}, 'Or do it by hand'),
+    h('p', { class: 'muted' }, 'The key can only write, so it is safe to ship.'),
+    block(code))
 }
 
 /** Saving sends the whole list, so it must never go over a change made somewhere else. */

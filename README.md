@@ -19,6 +19,21 @@ stats.track('signup', { plan: 'pro' })
 - **Open to Claude.** A built-in MCP server lets it create projects, run queries and edit dashboards.
 - **Yours.** It runs in your Cloudflare account. The SDK has no default server, so nobody sends you their data by accident, or theirs to you.
 
+## For agents
+
+Setting this up in someone's project? Follow [docs/agent-setup.md](docs/agent-setup.md): study the project, agree with the user on what to track, build the dashboard, test it with fake events, show it, then delete them.
+
+- Install the SDK with `npm install https://github.com/uripg/blood-stats/releases/download/v0.1.0/blood-stats-0.1.0.tgz`. It is **not** on npm: do not run `npm install blood-stats`.
+- Ask the user for the address of their own server. There is no default.
+- Create projects and dashboards through the MCP server at `/mcp`. Never ask for the admin token in the chat.
+
+To start one, paste this in your project:
+
+```
+Set up blood-stats analytics in this project. My server is https://stats.example.com
+Follow https://raw.githubusercontent.com/uripg/blood-stats/master/docs/agent-setup.md
+```
+
 ## Contents
 
 - [How it works](#how-it-works)
@@ -91,10 +106,10 @@ Open the address, sign in with the token, create a project and press **Connect**
 ### The SDK
 
 ```sh
-npm install blood-stats
+npm install https://github.com/uripg/blood-stats/releases/download/v0.1.0/blood-stats-0.1.0.tgz
 ```
 
-It is written in TypeScript and has no dependencies.
+It comes from this repo's [releases](https://github.com/uripg/blood-stats/releases), not from npm. To update, install the address of a newer version. It is written in TypeScript and has no dependencies.
 
 ```ts
 import { createStats } from 'blood-stats'
@@ -375,11 +390,12 @@ Then ask for what you want: "make a dashboard for the checkout: revenue per day,
 | `get_project` | Dashboards with their SQL, transformers and storage region |
 | `delete_project` | Deletes a project and its events for good. Needs the exact name as a check |
 | `query` | Runs read-only SQL, up to 200 rows |
+| `delete_events` | Deletes the events that match a SQL condition. The first call only counts them, the second has to repeat that number |
 | `save_dashboard` | Creates or replaces a dashboard. Runs every panel first and saves nothing if one fails |
 | `delete_dashboard` | Deletes a dashboard. The events stay |
 | `set_transformers` | Replaces the list of transformers |
 
-**This is full access.** A connected client can delete projects, and there is no undo. Event names and props also come from anyone who has your public key, and Claude reads them. It is told to treat them as data, but check what it proposes before you approve anything that deletes.
+**This is full access.** A connected client can delete events and whole projects, and there is no undo. Event names and props also come from anyone who has your public key, and Claude reads them. It is told to treat them as data, but check what it proposes before you approve anything that deletes.
 
 ## Admin API
 
@@ -397,6 +413,7 @@ curl https://stats.example.com/api/projects/$KEY/query \
 | `POST /api/projects` | `{ name }` | `{ key, name }` |
 | `GET /api/projects/:key` | | `{ region, transformers, dashboards }` |
 | `DELETE /api/projects/:key` | | Deletes the project and all its events, without asking |
+| `DELETE /api/projects/:key/events` | `{ where, expected? }` | `{ matched, deleted }`. Deletes only when `expected` equals `matched` |
 | `PUT /api/projects/:key/dashboards` | `[{ name, panels: [{ title, chart, sql }] }]` | Replaces all dashboards |
 | `PUT /api/projects/:key/transformers` | `[{ when, target, expr }]` | Replaces all transformers |
 | `POST /api/projects/:key/query` | `{ sql, from?, to? }` | `{ columns, rows, truncated, rowsRead }` |
@@ -490,7 +507,18 @@ curl https://stats.example.com/api/projects/$KEY/query \
 
 **Delete a project:** ask Claude or use the API. The dashboard has no button for it.
 
-**Delete some events**, such as one person's: there is no way to do that yet, because queries are read-only. For now you can only delete the whole project.
+**Delete some events**, such as one person's: ask Claude, or use the API. The first call counts, the second deletes:
+
+```sh
+curl -X DELETE https://stats.example.com/api/projects/$KEY/events \
+  -H "authorization: Bearer $ADMIN_TOKEN" -d '{"where":"user = '"'u1'"'"}'
+# {"matched":42,"deleted":0}
+
+curl -X DELETE https://stats.example.com/api/projects/$KEY/events \
+  -H "authorization: Bearer $ADMIN_TOKEN" -d '{"where":"user = '"'u1'"'","expected":42}'
+```
+
+Cloudflare can restore a Durable Object for 30 days, but blood-stats has no button for that. Treat a deletion as final.
 
 ## Develop
 
@@ -517,7 +545,8 @@ npm run build    # a dry run of the deploy
 | `src/admin.ts` | What the admin token can do, shared by the API and MCP |
 | `src/mcp.ts` | The MCP server and its sign-in page |
 | `public/` | The dashboard: plain JavaScript modules, no build step and no dependencies |
-| `sdk/` | The npm package |
+| `sdk/` | The SDK |
+| `docs/agent-setup.md` | The prompt that sets up a project |
 | `examples/loyalty.ts` | The demo |
 
 The local runtime cannot pin data to a region, so `.dev.vars` turns that off.

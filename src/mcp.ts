@@ -162,6 +162,13 @@ function server(env: Env, origin: string) {
     return ok({ ...result, rows: result.rows.slice(0, MAX_ROWS), truncated: result.truncated || result.rows.length > MAX_ROWS })
   })
 
+  mcp.registerTool('delete_events', { description: 'Deletes the events that match a SQL condition, for good. Call it without expected first: that deletes nothing and returns how many match. Then call it again with that number as expected.', annotations: destroy, inputSchema: z.object({ project, where: z.string().trim().min(1).describe("SQL condition, such as user = 'u1'. Use 1 for every event"), expected: z.number().int().optional() }) }, async ({ project, where, expected }) => {
+    const found = findProject(env, project)
+    if (!found) return UNKNOWN
+    const result = await found.deleteEvents(where, expected)
+    return 'error' in result ? fail(result.error) : ok(result)
+  })
+
   mcp.registerTool('save_dashboard', { description: 'Creates a dashboard, or replaces the one with this name: pass every panel it should have, not only the changed ones. Every panel is run first, and nothing is saved if one fails.', annotations: destroy, inputSchema: z.object({ project, name: z.string().min(1), panels: z.array(panel).max(50), rename_to: z.string().min(1).optional() }) }, async ({ project, name, panels, rename_to }) => {
     const found = findProject(env, project)
     if (!found) return UNKNOWN
