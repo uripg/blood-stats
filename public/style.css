@@ -156,11 +156,27 @@ path.line.on { stroke: var(--blood); stroke-width: 2; }
 .tip b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
 .tip .on span { color: var(--blood); }
 
+/* Nothing here yet */
+.empty { display: grid; justify-items: center; gap: 10px; text-align: center; }
+.empty h2 { font-size: 22px; letter-spacing: -.02em; margin-top: 18px; }
+.empty p { max-width: 44ch; text-wrap: balance; }
+.empty .row { justify-content: center; margin-top: 12px; }
+.void:empty, .board[data-nothing] > :is(.numbers, .panels), .board[data-nothing=panels] .more, .board[data-nothing=dashboards] .controls { display: none; }
+.void { padding: clamp(48px, 13vh, 130px) 0; border-block: 1px solid var(--hair); }
+.void .empty > * { animation: rise .7s var(--out) both; }
+.void .empty > :nth-child(2) { animation-delay: .06s; }
+.void .empty > :nth-child(3) { animation-delay: .12s; }
+.void .empty > :nth-child(4) { animation-delay: .18s; }
+@keyframes rise { from { opacity: 0; translate: 0 10px; } }
+.frieze { width: 260px; max-width: 100%; fill: none; stroke: var(--ink-3); stroke-width: 1; mask-image: linear-gradient(90deg, transparent, #000 25% 75%, transparent); }
+.frieze path:first-child { opacity: .55; }
+.pulse { stroke: var(--blood); stroke-width: 1.75; stroke-linecap: round; stroke-dasharray: 12 120; stroke-dashoffset: -44; animation: run 5s cubic-bezier(.45, 0, .55, 1) infinite; }
+@keyframes run { from { stroke-dashoffset: 12; } to { stroke-dashoffset: -100; } }
+
 /* Sign in, first run */
 .gate { min-height: calc(100vh - 60px); display: grid; align-content: center; justify-items: center; gap: 28px; padding: 24px; }
 .gate .mark { width: 64px; height: 64px; }
-.gate form, .gate > div { width: min(280px, 100%); display: grid; gap: 14px; }
-.gate > div { text-align: center; justify-items: center; }
+.gate form { width: min(280px, 100%); display: grid; gap: 14px; }
 
 dialog { scrollbar-width: thin; width: min(680px, 94vw); max-height: 90vh; overflow-y: auto; padding: 26px; }
 dialog:not([open]) { opacity: 0; }

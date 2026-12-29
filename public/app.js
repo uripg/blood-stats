@@ -1,6 +1,6 @@
 import { calm, h } from './dom.js'
 import { render } from './chart.js'
-import { mark, rule } from './greek.js'
+import { frieze, mark, rule } from './greek.js'
 
 const DAY = 86_400_000
 const RANGES = { 1: '24h', 7: '7d', 30: '30d', 90: '90d', 3650: 'All' }
@@ -89,11 +89,12 @@ async function draw() {
   document.title = current ? `${current.name} · blood-stats` : 'blood-stats'
   if (current) remember()
   const results = load()
-  await Promise.race([Promise.all(results), sleep(400)])
+  const nothing = current ? missing(results) : null
+  await Promise.race([nothing, sleep(400)])
   await morph(async () => {
     document.body.replaceChildren(top(current), line, current ? board() : welcome())
     document.querySelectorAll('.slide').forEach(slide)
-    if (current) await mount(results)
+    if (current) await mount(results, nothing)
   }, 'open')
   celebrate()
 }
@@ -122,7 +123,11 @@ function switcher(current) {
   return h('h1', {}, h('button', { class: 'switch', popovertarget: 'projects', 'aria-label': `Project ${current.name}. Change project` }, current.name), menu)
 }
 
-const welcome = () => h('main', { class: 'gate' }, h('div', {}, h('h2', {}, 'Create your first project'), h('p', { class: 'muted' }, 'It gives you a write-only key to put in your app.'), h('button', { class: 'primary', onclick: newProject }, 'New project')))
+/** What a place says while there is nothing in it, and the way out. */
+const empty = (title, text, ...actions) => h('div', { class: 'empty' }, frieze(), h('h2', {}, title), h('p', { class: 'muted' }, text), h('div', { class: 'row' }, actions))
+const agentButton = () => h('button', { onclick: connect }, 'Use a coding agent')
+
+const welcome = () => h('main', { class: 'gate' }, empty('Create your first project', 'One project for each app. It gives you a key to put in the app, and a first dashboard.', h('button', { class: 'primary', onclick: newProject }, 'New project')))
 
 /** Moves the marker of a tab row under the current button. */
 function slide(row) {
@@ -154,19 +159,51 @@ function board() {
     } }, text)))
   return h('main', { class: 'board' },
     h('div', { class: 'controls' }, tabs, range),
+    h('section', { class: 'void', 'aria-live': 'polite' }),
     h('section', { class: 'numbers' }),
     h('section', { class: 'panels' }),
-    h('footer', {}, dashboard() ? [h('button', { onclick: () => editPanel(-1) }, 'Add panel'), h('button', { onclick: () => editDashboard(state.tab) }, 'Dashboard settings')] : null))
+    h('footer', {}, dashboard() ? [h('button', { class: 'more', onclick: () => editPanel(-1) }, 'Add panel'), h('button', { onclick: () => editDashboard(state.tab) }, 'Dashboard settings')] : null))
 }
 
 const load = () => (dashboard()?.panels ?? []).map((p) => query(p.sql).catch((e) => ({ error: e.message })))
+/** Why there is nothing to see here, or null when there is. */
+async function missing(results) {
+  const panels = dashboard()?.panels
+  if (!panels) return { why: 'dashboards' }
+  if (!panels.length) return { why: 'panels' }
+  const all = await Promise.all(results)
+  if (!all.every(({ rows }, i) => rows && (!rows.length || (panels[i].chart === 'number' && !rows[0][0])))) return null
+  // Zeros can be the answer, such as no errors. It is only empty when no event at all came in.
+  const { rows } = await query('SELECT EXISTS(SELECT 1 FROM events WHERE ts BETWEEN {from} AND {to}), (SELECT ts FROM events ORDER BY id DESC LIMIT 1)').catch(() => ({ rows: [[1]] }))
+  const [[any, last]] = rows
+  return any ? null : last ? { why: 'range', last } : { why: 'events' }
+}
+
+const NOTHING = {
+  dashboards: () => empty('No dashboards yet', 'A dashboard is a page of charts, each drawn from one query. Start one yourself, or let your coding agent build it.', h('button', { class: 'primary', onclick: () => editDashboard(-1) }, 'New dashboard'), agentButton()),
+  panels: () => empty('This dashboard is a blank page', 'Add a number, a line, a funnel or a heatmap. Your coding agent can fill it too.', h('button', { class: 'primary', onclick: () => editPanel(-1) }, 'Add panel'), agentButton()),
+  events: () => empty('Waiting for the first event', 'Connect your app and use it once. While Live is on, the charts appear here by themselves.', h('button', { class: 'primary', onclick: connect }, 'Connect your app')),
+  range: ({ last }) => empty('Nothing in these dates', `The latest event is from ${new Date(last).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.`, h('button', { class: 'primary', onclick: () => [...document.querySelectorAll('.range button')].at(-1).click() }, 'Show everything')),
+}
+
+/** Puts the reason in place of the charts, or brings them back. */
+function explain(nothing) {
+  const page = document.querySelector('.board')
+  if (!page || (page.dataset.nothing ?? '') === (nothing?.why ?? '')) return
+  if (nothing) page.dataset.nothing = nothing.why
+  else delete page.dataset.nothing
+  page.querySelector('.void').replaceChildren(...(nothing ? [NOTHING[nothing.why](nothing)] : []))
+  if (!nothing) shown().forEach(paint)
+}
+
 const shown = () => [...document.querySelectorAll('.panel')]
 let run = 0
 let busy = false
 
 /** Puts the current dashboard's panels on the page. Each takes over the state of the one it replaces and grows out of it. */
-async function mount(results) {
+async function mount(results, nothing) {
   const mine = ++run
+  explain(null)
   const old = shown()
   const panels = (dashboard()?.panels ?? []).map(panel)
   const heirs = {}
@@ -185,16 +222,17 @@ async function mount(results) {
   await Promise.race([Promise.all(results.map(async (r, i) => {
     panels[i].data = await r
     if (mine === run) paint(panels[i])
-  })), sleep(60)])
+  })).then(() => nothing).then((n) => mine === run && explain(n)), sleep(60)])
 }
 
 async function switchBoard() {
   remember()
   const mine = ++run
   const results = load()
-  await Promise.race([Promise.all(results), sleep(400)])
+  const nothing = missing(results)
+  await Promise.race([nothing, sleep(400)])
   if (mine !== run) return
-  await morph(() => mount(results), 'switch')
+  await morph(() => mount(results, nothing), 'switch')
   celebrate()
 }
 
@@ -205,7 +243,8 @@ async function refresh(quiet = false) {
   const mine = ++run
   const panels = shown()
   let changed = !quiet
-  await Promise.all(load().map(async (r, i) => {
+  const results = load()
+  await Promise.all(results.map(async (r, i) => {
     const data = await r
     const el = panels[i] && shownFor(i, panels)
     if (mine !== run || !el) return
@@ -214,7 +253,9 @@ async function refresh(quiet = false) {
     el.data = data
     paint(el)
   }))
+  const nothing = await missing(results)
   busy = false
+  if (mine === run && (document.querySelector('.board')?.dataset.nothing ?? '') !== (nothing?.why ?? '')) await morph(() => explain(nothing), 'switch')
   if (changed && mine === run) celebrate()
 }
 const shownFor = (i, panels) => panels.find((el) => el.index === i)
@@ -252,7 +293,7 @@ function panel(spec, index) {
 }
 
 function paint(el) {
-  if (!el.data) return
+  if (!el.data || !el.body.clientWidth) return // hidden: painted when it shows
   const node = el.data.error
     ? h('p', { class: 'error' }, el.data.error)
     : render(el.asTable ? 'table' : el.spec.chart, el.data, el.body.clientWidth, el.state)
@@ -290,7 +331,6 @@ export const stats = createStats({
 })
 
 stats.track('signup', { plan: 'pro' })`
-  const claude = `claude mcp add --transport http blood-stats ${location.origin}/mcp`
   const block = (text) => {
     const copy = h('button', { type: 'button', onclick: async () => {
       try {
@@ -302,18 +342,17 @@ stats.track('signup', { plan: 'pro' })`
     } }, 'Copy')
     return [h('pre', { tabindex: 0 }, text), h('div', {}, copy)]
   }
-  const agent = `Set up blood-stats analytics in this project. My server is ${location.origin}
-Follow https://raw.githubusercontent.com/uripg/blood-stats/master/docs/agent-setup.md`
+  const agent = `Set up blood-stats analytics in this project.
+My server: ${location.origin}
+Read this guide and follow it step by step: https://raw.githubusercontent.com/uripg/blood-stats/master/docs/agent-setup.md`
   dialog('Connect', 'Done', null,
-    h('h3', {}, '1. Connect Claude'),
-    h('p', { class: 'muted' }, 'It can then read and change every project. In Claude Code run this, then sign in with /mcp. In the Claude app, add a custom connector with the address at the end.'),
-    block(claude),
-    h('h3', {}, '2. Let it set up your app'),
-    h('p', { class: 'muted' }, 'Paste this in your app\'s project. It proposes what to track, asks you, and builds the dashboard.'),
+    h('h3', {}, 'With a coding agent'),
+    h('p', { class: 'muted' }, 'Paste this into Claude Code, Codex, Cursor or any other, inside your app\'s project. It connects itself, asks you what to track and builds the dashboard.'),
     block(agent),
-    h('h3', {}, 'Or do it by hand'),
+    h('h3', {}, 'By hand'),
     h('p', { class: 'muted' }, 'The key can only write, so it is safe to ship.'),
-    block(code))
+    block(code),
+    h('p', { class: 'muted' }, 'To let an agent read and edit your dashboards without setting up an app, add this MCP server to it: ', h('code', {}, location.origin + '/mcp')))
 }
 
 /** Saving sends the whole list, so it must never go over a change made somewhere else. */

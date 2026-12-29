@@ -30,6 +30,14 @@ const blend = (from, to, t) => from.map((r, i) => {
 const KEY = [[0, 4], [0, 0], [4, 0], [4, 2], [2, 2], [2, 4]]
 const f = (n) => n.toFixed(1)
 
+/** A strip of Greek key with a drop of blood running through it. For places that are still empty. */
+export function frieze() {
+  let d = 'M0 21'
+  for (let u = 0; u < 9; u++) for (const [a, b] of KEY) d += `L${f((u + a / 6) * 28 + 4)} ${f(3 + b * 4.5)}`
+  d += 'H260'
+  return s('svg', { class: 'frieze', viewBox: '0 0 260 24', 'aria-hidden': 'true' }, s('path', { d }), s('path', { d, class: 'pulse', pathLength: 100 }))
+}
+
 /** A plain hairline. run() sends a ripple through it that folds it into a Greek key and lets it go again. */
 export function rule() {
   const stops = [0, 0.5, 1].map((offset, i) => s('stop', { offset, class: i === 1 ? 'hot' : 'cold' }))

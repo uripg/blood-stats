@@ -1,20 +1,25 @@
 # Set up blood-stats in a project
 
-You are a coding agent. Someone asked you to add analytics to the project you are in. Follow these steps in order. The result is: the app sends the right events, a dashboard shows them, and the user has seen it work.
+This guide is for any coding agent: Claude Code, Codex, Cursor or another. Someone asked you to add analytics to the project you are in. Follow these steps in order. If some are already done, for example because the session was restarted, check what exists and continue from there. The result is: the app sends the right events, a dashboard shows them, and the user has seen it work.
 
 You need the address of the user's blood-stats server, for example `https://stats.example.com`. If you were not given it, ask. There is no public server.
 
-## 1. Check that you are connected
+## 1. Connect to the server
 
-Look for the blood-stats MCP tools, such as `list_projects`, and call it.
+Look for the blood-stats MCP tools, such as `list_projects`, and call it. If that works, go to step 2.
 
-If they are missing, ask the user to run this, sign in through `/mcp`, and tell you when it is done:
+If not, add the server yourself. It is a remote MCP server (streamable HTTP) with OAuth sign-in, at the user's address followed by `/mcp`. Add it for the user, not only for this project, and do not commit its settings:
 
-```sh
-claude mcp add --transport http blood-stats https://stats.example.com/mcp
-```
+| You are | Run | The user signs in with |
+|---|---|---|
+| Claude Code | `claude mcp add --scope user --transport http blood-stats https://stats.example.com/mcp` | `/mcp` |
+| Codex | `codex mcp add blood-stats --url https://stats.example.com/mcp` | The link it prints, or `codex mcp login blood-stats` |
+| Anything else | Add a remote MCP server the way your own documentation says | Usually a page that opens by itself |
 
-Never ask for the admin token in the chat and never write it to a file. The user types it on the sign-in page.
+Then stop and tell the user what is left to do: sign in on the page with their admin token and, if you do not see the tools after that, restart you and send the same message again.
+
+- Never ask for the admin token in the chat, never look for it, and never write it to a file. Only the user types it, on the sign-in page.
+- If you cannot use MCP servers at all, say so and stop here. The rest needs them.
 
 ## 2. Understand the product
 

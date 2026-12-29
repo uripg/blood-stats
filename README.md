@@ -1,6 +1,6 @@
 # blood-stats
 
-Self-hosted event analytics on Cloudflare. Throw any JSON at it, query it with SQL, build dashboards from the queries, or let Claude build them for you.
+Self-hosted event analytics on Cloudflare. Throw any JSON at it, query it with SQL, build dashboards from the queries, or let your coding agent build them for you.
 
 ![The dashboard of a demo loyalty app: four numbers, a line chart, a funnel and a heatmap](docs/dashboard-dark.png)
 
@@ -16,33 +16,33 @@ stats.track('signup', { plan: 'pro' })
 - **Safe to embed.** The SDK never throws and never makes your app wait. If the server is down, your app does not notice.
 - **Takes anything.** No schema and no event registration. Even invalid JSON is kept.
 - **Real SQL.** Each project is its own SQLite database. No sampling and no query language to learn.
-- **Open to Claude.** A built-in MCP server lets it create projects, run queries and edit dashboards.
+- **Open to agents.** A built-in MCP server lets Claude, Codex and others create projects, run queries and edit dashboards.
 - **Yours.** It runs in your Cloudflare account. The SDK has no default server, so nobody sends you their data by accident, or theirs to you.
 
-## For agents
+## Set it up with a coding agent
 
-Setting this up in someone's project? Follow [docs/agent-setup.md](docs/agent-setup.md): study the project, agree with the user on what to track, build the dashboard, test it with fake events, show it, then delete them.
-
-- Install the SDK with `npm install https://github.com/uripg/blood-stats/releases/download/v0.1.0/blood-stats-0.1.0.tgz`. It is **not** on npm: do not run `npm install blood-stats`.
-- Ask the user for the address of their own server. There is no default.
-- Create projects and dashboards through the MCP server at `/mcp`. Never ask for the admin token in the chat.
-
-To start one, paste this in your project:
+Paste this into any coding agent, inside the project you want to measure:
 
 ```
-Set up blood-stats analytics in this project. My server is https://stats.example.com
-Follow https://raw.githubusercontent.com/uripg/blood-stats/master/docs/agent-setup.md
+Set up blood-stats analytics in this project.
+My server: https://stats.example.com
+Read this guide and follow it step by step: https://raw.githubusercontent.com/uripg/blood-stats/master/docs/agent-setup.md
 ```
+
+It works with Claude Code, Codex, Cursor and anything else that supports remote MCP servers. The agent connects itself, studies your project, asks you what to track, builds the dashboard, shows it with fake events and then deletes them. You sign in once and answer its questions.
+
+**If you are the agent:** follow [docs/agent-setup.md](docs/agent-setup.md). Install the SDK with `npm install https://github.com/uripg/blood-stats/releases/download/v0.1.0/blood-stats-0.1.0.tgz`. It is **not** on npm, so do not run `npm install blood-stats`. There is no default server: ask the user for theirs.
 
 ## Contents
 
+- [Set it up with a coding agent](#set-it-up-with-a-coding-agent)
 - [How it works](#how-it-works)
 - [Deploy your own](#deploy-your-own)
 - [Send events](#send-events): [SDK](#the-sdk), [HTTP](#plain-http), [what happens to a body](#what-happens-to-a-body)
 - [Dashboards and charts](#dashboards-and-charts)
 - [SQL cookbook](#sql-cookbook)
 - [Transformers](#transformers)
-- [Connect Claude](#connect-claude)
+- [Connect an agent](#connect-an-agent)
 - [Admin API](#admin-api)
 - [Configuration](#configuration)
 - [Security](#security)
@@ -61,7 +61,7 @@ flowchart LR
   worker -- "202, right away" --> app
   worker -- "after answering" --> project[("Project<br>Durable Object<br>SQLite")]
   you[Dashboard] -- "/api" --> worker
-  claude[Claude] -- "/mcp" --> worker
+  agent[Your agent] -- "/mcp" --> worker
   worker -- "SQL" --> project
   worker --- registry[("Registry<br>list of projects")]
 ```
@@ -206,7 +206,7 @@ Nothing is refused for its shape:
 
 A dashboard is a list of panels. A panel is a title, a chart and one SQL query.
 
-Numbers sit in a row at the top and the other panels follow below. With **Live** on, the page refreshes every 10 seconds, and it also picks up changes made by Claude or in another tab. Most charts have a **Table** button that shows the figures behind them. The project, dashboard and date range are in the address, so you can bookmark a view.
+Numbers sit in a row at the top and the other panels follow below. With **Live** on, the page refreshes every 10 seconds, and it also picks up changes made by an agent or in another tab. Most charts have a **Table** button that shows the figures behind them. The project, dashboard and date range are in the address, so you can bookmark a view.
 
 ![The error dashboard in the light theme](docs/errors-light.png)
 
@@ -367,19 +367,16 @@ A transformer is SQL that runs on each new event before it is stored. Use them t
 - Events that are already stored do not change.
 - If one fails later on real data, the batch is stored as it came. Do not count on a transformer alone to remove something you must never store.
 
-## Connect Claude
+## Connect an agent
 
-The server speaks [MCP](https://modelcontextprotocol.io) at `/mcp`.
+The server speaks [MCP](https://modelcontextprotocol.io) at `/mcp`, with OAuth sign-in. Any client that supports remote MCP servers can use it. You sign in with your admin token.
 
-**Claude Code:**
-
-```sh
-claude mcp add --transport http blood-stats https://stats.example.com/mcp
-```
-
-Then type `/mcp`, choose blood-stats and sign in with your admin token.
-
-**The Claude app:** add a custom connector with `https://stats.example.com/mcp` and sign in the same way.
+| Client | |
+|---|---|
+| Claude Code | `claude mcp add --scope user --transport http blood-stats https://stats.example.com/mcp`, then `/mcp` to sign in |
+| Codex | `codex mcp add blood-stats --url https://stats.example.com/mcp`, then open the link it prints |
+| Claude app | Add a custom connector with `https://stats.example.com/mcp` |
+| Others | Add a remote (streamable HTTP) server with the same address |
 
 Then ask for what you want: "make a dashboard for the checkout: revenue per day, a funnel from cart to payment, and the errors people hit".
 
@@ -395,7 +392,7 @@ Then ask for what you want: "make a dashboard for the checkout: revenue per day,
 | `delete_dashboard` | Deletes a dashboard. The events stay |
 | `set_transformers` | Replaces the list of transformers |
 
-**This is full access.** A connected client can delete events and whole projects, and there is no undo. Event names and props also come from anyone who has your public key, and Claude reads them. It is told to treat them as data, but check what it proposes before you approve anything that deletes.
+**This is full access.** A connected client can delete events and whole projects, and there is no undo. Event names and props also come from anyone who has your public key, and the agent reads them. It is told to treat them as data, but check what it proposes before you approve anything that deletes.
 
 ## Admin API
 
@@ -505,9 +502,9 @@ curl https://stats.example.com/api/projects/$KEY/query \
   -d '{"sql":"SELECT * FROM events WHERE id > 0 ORDER BY id LIMIT 5000"}'
 ```
 
-**Delete a project:** ask Claude or use the API. The dashboard has no button for it.
+**Delete a project:** ask your agent or use the API. The dashboard has no button for it.
 
-**Delete some events**, such as one person's: ask Claude, or use the API. The first call counts, the second deletes:
+**Delete some events**, such as one person's: ask your agent, or use the API. The first call counts, the second deletes:
 
 ```sh
 curl -X DELETE https://stats.example.com/api/projects/$KEY/events \
